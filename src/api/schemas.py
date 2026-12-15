@@ -157,16 +157,17 @@ class CreateImageRequest(BaseModel):
     """Text-to-image request for the flow.google.com provider."""
 
     prompt: str = Field(min_length=1, max_length=8000)
-    model: str = Field(default="nano2")
-    aspect: str = Field(default="1:1")
+    model: str = Field(
+        default="nano2",
+        min_length=1,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_.-]+$",
+    )
+    aspect: str = Field(default="1:1", pattern=r"^\d{1,2}:\d{1,2}$")
     count: int = Field(default=1, ge=1, le=4)
 
     @model_validator(mode="after")
     def validate_gflow_options(self):
-        if self.model not in ("nano2", "nano-pro", "image4", "imagen4"):
-            raise ValueError("Unsupported image model")
-        if self.aspect not in ("9:16", "16:9", "1:1", "4:3", "3:4"):
-            raise ValueError("Unsupported image aspect ratio")
         self.prompt = self.prompt.strip()
         if not self.prompt:
             raise ValueError("Prompt is required")
@@ -328,7 +329,10 @@ class ModelsResponse(BaseModel):
 
     all_models: list[str] = Field(alias="allModels")
     image_supported_models: list[str] = Field(alias="imageSupportedModels")
-    messages: list[str] = []
+    image_models: list[dict[str, Any]] = Field(default_factory=list, alias="imageModels")
+    image_aspects: list[str] = Field(default_factory=list, alias="imageAspects")
+    catalog_source: str = Field(default="fallback", alias="catalogSource")
+    messages: list[str] = Field(default_factory=list)
 
     class Config:
         populate_by_name = True

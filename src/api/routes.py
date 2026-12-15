@@ -20,6 +20,7 @@ from ..core.logger import logger
 from ..core.models import VideoDB, VideoStatus
 from ..services.ffmpeg_service import ffmpeg_service, FFmpegError
 from ..services.image_cleanup import delete_image_artifacts
+from ..services.gflow_model_catalog import find_image_model, get_gflow_model_catalog
 from ..services.storage import storage
 from ..services.video_handler import VideoHandler
 from ..services.token_manager import TokenManager
@@ -1110,14 +1111,18 @@ async def set_relaxed_mode(enabled: bool):
 async def get_models():
     """Get available models and capabilities."""
     if config.provider_mode == "gflow":
+        catalog = await get_gflow_model_catalog()
+        image_models = catalog["image_models"]
+        image_ids = [str(model["id"]) for model in image_models]
+        video_models = [str(model) for model in catalog.get("video_models", [])]
         return ApiResponse(
             success=True,
             data=ModelsResponse(
-                all_models=[
-                    "nano2", "nano-pro", "image4", "imagen4",
-                    "veo31_fast", "veo31_pro", "omni_flash",
-                ],
-                image_supported_models=["nano2", "nano-pro", "image4", "imagen4"],
+                all_models=image_ids + video_models,
+                image_supported_models=image_ids,
+                image_models=image_models,
+                image_aspects=catalog["image_aspects"],
+                catalog_source=str(catalog.get("source") or "fallback"),
                 messages=[
                     "The flow.google.com provider supports text-to-image and text-to-video.",
                     "Veo uses the account's fixed 8-second duration.",
@@ -1200,10 +1205,33 @@ async def create_image(request: Request):
             details=str(exc),
         ) from exc
 
-    if len(uploads) + (1 if source_image_id else 0) > 10:
+    catalog = await get_gflow_model_catalog()
+    selected_model = find_image_model(catalog, req.model)
+    if selected_model is None:
+        available = ", ".join(
+            str(model["id"]) for model in catalog.get("image_models", [])
+        )
         raise ApiError(
             code=ErrorCode.VALIDATION_INVALID_PARAMS,
-            message="Можно загрузить не более 10 референсов",
+            message=f"Модель больше недоступна. Выберите одну из: {available}",
+            status_code=422,
+        )
+    req.model = str(selected_model["id"])
+    if req.aspect not in catalog.get("image_aspects", []):
+        available = ", ".join(catalog.get("image_aspects", []))
+        raise ApiError(
+            code=ErrorCode.VALIDATION_INVALID_PARAMS,
+            message=f"Формат недоступен для текущего Flow. Доступно: {available}",
+            status_code=422,
+        )
+    reference_cap = int(selected_model.get("ref_cap") or 10)
+    if len(uploads) + (1 if source_image_id else 0) > reference_cap:
+        raise ApiError(
+            code=ErrorCode.VALIDATION_INVALID_PARAMS,
+            message=(
+                f"Модель {selected_model['label']} поддерживает не более "
+                f"{reference_cap} референсов"
+            ),
             status_code=400,
         )
 

@@ -22,10 +22,6 @@ from .gflow_runtime import prepare_profile, profile_lock
 from .gflow_utils import GFlowProviderError, extract_result_json
 
 
-IMAGE_MODELS = frozenset(("nano2", "nano-pro", "image4", "imagen4"))
-IMAGE_ASPECTS = frozenset(("9:16", "16:9", "1:1", "4:3", "3:4"))
-
-
 def _sha256_file(path: Path) -> str:
     """Return a content identity so duplicate CLI result rows are saved once."""
     digest = hashlib.sha256()
@@ -120,6 +116,7 @@ class GFlowImageProvider:
                 "GFLOW_CLI_PROFILE": app_config.gflow_profile,
                 "GFLOW_CLI_HEADLESS": "false",
                 "GFLOW_CLI_DEBUG_TRACEBACK": "1",
+                "GFLOW_CLI_UPDATE_CHECK": "0",
                 "NO_COLOR": "1",
             }
         )

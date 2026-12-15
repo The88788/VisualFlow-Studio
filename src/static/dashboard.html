@@ -1508,10 +1508,11 @@
                     <div class="generation-field">
                         <label for="image-generation-model">Модель</label>
                         <select class="generation-select" id="image-generation-model">
-                            <option value="nano2">Nano Banana 2</option>
+                            <option value="nano2">Nano Banana 2.1</option>
+                            <option value="nano2-lite">Nano Banana 2 Lite</option>
+                            <option value="nano3">Nano Banana 3</option>
                             <option value="nano-pro">Nano Banana Pro</option>
-                            <option value="image4">Image 4</option>
-                            <option value="imagen4">Imagen 4</option>
+                            <option value="image4">Imagen 4</option>
                         </select>
                     </div>
                     <div class="generation-field">
@@ -1764,6 +1765,8 @@
         let _providerReady = false;
         let _generationKind = 'image';
         let _referenceFiles = [];
+        let _imageModelCatalog = [];
+        let _imageModelRefCap = 10;
         let _referenceSlide = 0;
         let _refinementSource = null;
         let _resultLightboxItems = [];
@@ -1793,6 +1796,63 @@
 
         // ===== API Actions =====
         let _actionInFlight = false;
+
+        const _aspectLabels = {
+            '1:1': '1:1 — квадрат',
+            '16:9': '16:9 — горизонтальный',
+            '9:16': '9:16 — вертикальный',
+            '4:3': '4:3',
+            '3:4': '3:4'
+        };
+
+        function updateSelectedModelLimits() {
+            const selected = document.getElementById('image-generation-model').value;
+            const model = _imageModelCatalog.find(item => item.id === selected);
+            _imageModelRefCap = Number(model?.ref_cap ?? model?.refCap ?? 10) || 10;
+            if (_referenceFiles.length > _imageModelRefCap) {
+                showToast(
+                    `${model?.label || selected}: не более ${_imageModelRefCap} референсов. Удалите лишние файлы.`,
+                    'error'
+                );
+            }
+        }
+
+        async function loadModelCatalog() {
+            try {
+                const response = await fetch('/api/models');
+                const payload = await response.json();
+                if (!response.ok || !payload.success) throw new Error('model catalog unavailable');
+                const data = payload.data || {};
+                const models = data.imageModels || data.image_models || [];
+                const aspects = data.imageAspects || data.image_aspects || [];
+                if (!models.length || !aspects.length) throw new Error('empty model catalog');
+                _imageModelCatalog = models;
+                const modelSelect = document.getElementById('image-generation-model');
+                const previousModel = modelSelect.value;
+                modelSelect.innerHTML = models.map(model => {
+                    const retirement = model.retires_on || model.retiresOn;
+                    const suffix = retirement ? ` · до ${retirement}` : '';
+                    return `<option value="${esc(model.id)}">${esc(model.label + suffix)}</option>`;
+                }).join('');
+                const preferred = models.find(model => model.id === previousModel)
+                    || models.find(model => model.default)
+                    || models[0];
+                modelSelect.value = preferred.id;
+                const aspectSelect = document.getElementById('image-generation-aspect');
+                const previousAspect = aspectSelect.value;
+                aspectSelect.innerHTML = aspects.map(aspect =>
+                    `<option value="${esc(aspect)}">${esc(_aspectLabels[aspect] || aspect)}</option>`
+                ).join('');
+                aspectSelect.value = aspects.includes(previousAspect) ? previousAspect : aspects[0];
+                updateSelectedModelLimits();
+            } catch (error) {
+                console.warn('Using built-in image model fallback', error);
+                _imageModelCatalog = Array.from(
+                    document.getElementById('image-generation-model').options
+                ).map(option => ({id: option.value, label: option.textContent, ref_cap: 10}));
+                updateSelectedModelLimits();
+            }
+        }
 
         function switchGenerationKind(kind) {
             _generationKind = kind === 'video' ? 'video' : 'image';
@@ -1874,8 +1934,8 @@
                     showToast(`${file.name}: файл больше 30 МБ`, 'error');
                     continue;
                 }
-                if (_referenceFiles.length >= 10) {
-                    showToast('Можно добавить не более 10 референсов', 'error');
+                if (_referenceFiles.length >= _imageModelRefCap) {
+                    showToast(`Для выбранной модели можно добавить не более ${_imageModelRefCap} референсов`, 'error');
                     break;
                 }
                 _referenceFiles.unshift({ file, url: URL.createObjectURL(file) });
@@ -3074,6 +3134,10 @@
         });
 
         // ===== Init =====
+        document.getElementById('image-generation-model').addEventListener(
+            'change', updateSelectedModelLimits
+        );
+        loadModelCatalog();
         fetchDashboard();
         loadRelaxedStatus();
         setInterval(fetchDashboard, 3000);

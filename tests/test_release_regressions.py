@@ -8,14 +8,38 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseRegressionTests(unittest.TestCase):
-    def test_reference_prompt_is_verified_in_editor_not_raw_body(self) -> None:
+    def test_gflow_0118_uses_minimal_container_patch(self) -> None:
         patch_source = (ROOT / "scripts" / "patch_gflow_container.py").read_text(
             encoding="utf-8"
         )
-        self.assertIn('editor_text = await composer.inner_text()', patch_source)
-        self.assertIn('normalized_prompt not in normalized_editor', patch_source)
-        self.assertNotIn('escaped_prompt not in body', patch_source)
-        self.assertNotIn('request.model, request.prompt', patch_source)
+        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn('EXPECTED_VERSION = "0.118.0"', patch_source)
+        self.assertIn("gflow-cli==0.118.0", requirements)
+        self.assertIn("playwright==1.65.2", requirements)
+        self.assertIn('"--no-sandbox"', patch_source)
+        self.assertNotIn("maseQ media-id parser", patch_source)
+        self.assertNotIn("migrated_composer.py", patch_source)
+
+    def test_image_models_come_from_runtime_catalog(self) -> None:
+        catalog = (ROOT / "src" / "services" / "gflow_model_catalog.py").read_text(
+            encoding="utf-8"
+        )
+        routes = (ROOT / "src" / "api" / "routes.py").read_text(encoding="utf-8")
+        schemas = (ROOT / "src" / "api" / "schemas.py").read_text(encoding="utf-8")
+        dashboard = (ROOT / "src" / "static" / "dashboard.html").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"models",', catalog)
+        self.assertIn('"list",', catalog)
+        self.assertIn('"--json",', catalog)
+        self.assertIn('"id": "nano3"', catalog)
+        self.assertIn("get_gflow_model_catalog", routes)
+        self.assertIn("find_image_model", routes)
+        self.assertIn("image_models: list[dict[str, Any]]", schemas)
+        self.assertNotIn('self.model not in ("nano2"', schemas)
+        self.assertIn("async function loadModelCatalog()", dashboard)
+        self.assertIn("data.imageModels", dashboard)
+        self.assertIn("_imageModelRefCap", dashboard)
 
     def test_generation_form_shows_immediate_submission_progress(self) -> None:
         dashboard = (ROOT / "src" / "static" / "dashboard.html").read_text(
