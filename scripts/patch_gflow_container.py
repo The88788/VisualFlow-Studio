@@ -64,6 +64,41 @@ def main() -> None:
     target.write_text(patched, encoding="utf-8")
     print(f"Patched {target} for unprivileged Docker Chrome")
 
+    # Some Flow cohorts accept an image submit but never expose its ogiZ0b / iFxMud
+    # response to Chrome. Upstream already has a strict grid recovery routine for a
+    # lost response body: it accepts only exactly the requested number of new tiles,
+    # stable across a second read. Use the same proof after a reply timeout. VisualFlow
+    # serializes work on one profile, so another in-process generation cannot be
+    # mistaken for this one.
+    observer = target.parent / "transports" / "_mc_submit_observe.py"
+    observer_source = observer.read_text(encoding="utf-8")
+    observer_source = replace_once(
+        observer_source,
+        '''                if not result.done():
+                    raise _outcome_unknown(
+                        f"migrated host: no {IMAGE_SUBMIT_RPC} or {IMAGE_STATUS_RPC} image "
+                        f"result within {IMAGE_REPLY_BUDGET_S:.0f}s of clicking submit"
+                    )
+                return result.result()''',
+        '''                if not result.done():
+                    try:
+                        images = await _recover_images(page, request, baseline)
+                    except Exception:
+                        raise _outcome_unknown(
+                            f"migrated host: no {IMAGE_SUBMIT_RPC} or {IMAGE_STATUS_RPC} image "
+                            f"result within {IMAGE_REPLY_BUDGET_S:.0f}s of clicking submit, "
+                            "and no exact result set appeared in the project grid"
+                        ) from None
+                    await _raise_if_refused(
+                        route_error, verdicts, submit_left, accepted=_image_ids(images)
+                    )
+                    return images
+                return result.result()''',
+        "image timeout grid recovery",
+    )
+    observer.write_text(observer_source, encoding="utf-8")
+    print("Patched gflow image timeout recovery from the project grid")
+
 
 if __name__ == "__main__":
     main()

@@ -17,6 +17,9 @@ class ReleaseRegressionTests(unittest.TestCase):
         self.assertIn("gflow-cli==0.118.0", requirements)
         self.assertIn("playwright==1.65.2", requirements)
         self.assertIn('"--no-sandbox"', patch_source)
+        self.assertIn('"image timeout grid recovery"', patch_source)
+        self.assertIn("images = await _recover_images(page, request, baseline)", patch_source)
+        self.assertIn("no exact result set appeared in the project grid", patch_source)
         self.assertNotIn("maseQ media-id parser", patch_source)
         self.assertNotIn("migrated_composer.py", patch_source)
 
