@@ -1217,15 +1217,36 @@ async def create_image(request: Request):
             status_code=422,
         )
     req.model = str(selected_model["id"])
-    if req.aspect not in catalog.get("image_aspects", []):
-        available = ", ".join(catalog.get("image_aspects", []))
+    if not selected_model.get("automation_supported"):
         raise ApiError(
             code=ErrorCode.VALIDATION_INVALID_PARAMS,
-            message=f"Формат недоступен для текущего Flow. Доступно: {available}",
+            message=(
+                f"Модель {selected_model['label']} появилась в Flow, но её протокол "
+                "ещё не проверен для автоматической генерации"
+            ),
             status_code=422,
         )
-    reference_cap = int(selected_model.get("ref_cap") or 10)
-    if len(uploads) + (1 if source_image_id else 0) > reference_cap:
+    reliable_aspects = selected_model.get("automation_aspects", [])
+    if req.aspect not in reliable_aspects:
+        available = ", ".join(reliable_aspects)
+        raise ApiError(
+            code=ErrorCode.VALIDATION_INVALID_PARAMS,
+            message=(
+                f"Для надёжной автоматической генерации моделью "
+                f"{selected_model['label']} доступно: {available}"
+            ),
+            status_code=422,
+        )
+    max_count = int(selected_model.get("automation_max_count") or 1)
+    if req.count > max_count:
+        raise ApiError(
+            code=ErrorCode.VALIDATION_INVALID_PARAMS,
+            message=f"Модель {selected_model['label']} поддерживает не более {max_count} результатов за запрос",
+            status_code=422,
+        )
+    reference_cap = int(selected_model.get("automation_ref_cap") or 0)
+    reference_count = len(uploads) + (1 if source_image_id else 0)
+    if reference_count > reference_cap:
         raise ApiError(
             code=ErrorCode.VALIDATION_INVALID_PARAMS,
             message=(
@@ -1233,6 +1254,17 @@ async def create_image(request: Request):
                 f"{reference_cap} референсов"
             ),
             status_code=400,
+        )
+    if req.model == "nano2" and reference_count > 1 and (
+        req.aspect != "9:16" or req.count != 1
+    ):
+        raise ApiError(
+            code=ErrorCode.VALIDATION_INVALID_PARAMS,
+            message=(
+                "Для 2–4 референсов Nano Banana 2.1 используйте формат 9:16 "
+                "и количество 1"
+            ),
+            status_code=422,
         )
 
     image_id = str(uuid.uuid4())

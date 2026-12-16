@@ -37,9 +37,39 @@ _PREFERRED_ALIASES = {
     "GEM_PIX_2": "nano-pro",
     "IMAGEN_3_5": "image4",
 }
+_AUTOMATION_CAPABILITIES: dict[str, dict[str, Any]] = {
+    "nano2": {
+        "automation_aspects": ["9:16", "16:9", "1:1", "4:3", "3:4"],
+        "automation_max_count": 4,
+        "automation_ref_cap": 4,
+    },
+    "nano2-lite": {
+        "automation_aspects": ["9:16"],
+        "automation_max_count": 1,
+        "automation_ref_cap": 1,
+    },
+    "nano3": {
+        "automation_aspects": ["9:16"],
+        "automation_max_count": 1,
+        "automation_ref_cap": 1,
+    },
+    "nano-pro": {
+        "automation_aspects": ["9:16"],
+        "automation_max_count": 1,
+        "automation_ref_cap": 1,
+    },
+}
 _cache: dict[str, Any] | None = None
 _cache_until = 0.0
 _cache_lock = asyncio.Lock()
+
+
+def _apply_automation_capabilities(model: dict[str, Any]) -> dict[str, Any]:
+    capabilities = _AUTOMATION_CAPABILITIES.get(str(model.get("id") or ""))
+    model["automation_supported"] = capabilities is not None
+    if capabilities:
+        model.update(deepcopy(capabilities))
+    return model
 
 
 def _friendly_id(entry: dict[str, Any]) -> str:
@@ -63,8 +93,7 @@ def _normalize(payload: dict[str, Any]) -> dict[str, Any]:
         model_id = _friendly_id(raw)
         if not model_id:
             continue
-        models.append(
-            {
+        model = {
                 "id": model_id,
                 "label": str(raw.get("label") or model_id),
                 "aliases": [str(value) for value in raw.get("aliases", []) if value],
@@ -72,7 +101,7 @@ def _normalize(payload: dict[str, Any]) -> dict[str, Any]:
                 "default": bool(raw.get("default")),
                 "retires_on": raw.get("retires_on"),
             }
-        )
+        models.append(_apply_automation_capabilities(model))
     aspects = [
         str(item.get("ratio"))
         for item in image.get("aspects", [])
@@ -142,6 +171,10 @@ async def get_gflow_model_catalog(*, force: bool = False) -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001 - availability fallback
             logger.warning("Could not load gflow model catalog; using fallback: %s", exc)
             _cache = deepcopy(_FALLBACK)
+            _cache["image_models"] = [
+                _apply_automation_capabilities(model)
+                for model in _cache["image_models"]
+            ]
             _cache_until = time.monotonic() + 300
         return deepcopy(_cache)
 

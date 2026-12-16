@@ -14,7 +14,7 @@ from importlib import metadata, util
 from pathlib import Path
 
 
-EXPECTED_VERSION = "0.118.0"
+EXPECTED_VERSION = "0.119.0"
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:

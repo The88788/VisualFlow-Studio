@@ -94,6 +94,8 @@ class GFlowImageProvider:
             app_config.gflow_profile,
             "--ui-mode",
             "classic",
+            "--transport",
+            "direct_http",
             "--model",
             str(task["model"]),
             "--aspect",

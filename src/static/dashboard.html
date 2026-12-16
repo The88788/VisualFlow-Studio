@@ -1512,7 +1512,6 @@
                             <option value="nano2-lite">Nano Banana 2 Lite</option>
                             <option value="nano3">Nano Banana 3</option>
                             <option value="nano-pro">Nano Banana Pro</option>
-                            <option value="image4">Imagen 4</option>
                         </select>
                     </div>
                     <div class="generation-field">
@@ -1766,6 +1765,7 @@
         let _generationKind = 'image';
         let _referenceFiles = [];
         let _imageModelCatalog = [];
+        let _imageAspectCatalog = ['9:16', '16:9', '1:1', '4:3', '3:4'];
         let _imageModelRefCap = 10;
         let _referenceSlide = 0;
         let _refinementSource = null;
@@ -1808,7 +1808,30 @@
         function updateSelectedModelLimits() {
             const selected = document.getElementById('image-generation-model').value;
             const model = _imageModelCatalog.find(item => item.id === selected);
-            _imageModelRefCap = Number(model?.ref_cap ?? model?.refCap ?? 10) || 10;
+            _imageModelRefCap = Number(
+                model?.automation_ref_cap ?? model?.automationRefCap ?? 0
+            );
+            let aspects = model?.automation_aspects ?? model?.automationAspects ?? _imageAspectCatalog;
+            let maxCount = Number(
+                model?.automation_max_count ?? model?.automationMaxCount ?? 1
+            ) || 1;
+            if (selected === 'nano2' && _referenceFiles.length > 1) {
+                aspects = ['9:16'];
+                maxCount = 1;
+            }
+            const aspectSelect = document.getElementById('image-generation-aspect');
+            const previousAspect = aspectSelect.value;
+            aspectSelect.innerHTML = aspects.map(aspect =>
+                `<option value="${esc(aspect)}">${esc(_aspectLabels[aspect] || aspect)}</option>`
+            ).join('');
+            aspectSelect.value = aspects.includes(previousAspect) ? previousAspect : aspects[0];
+            const countSelect = document.getElementById('image-generation-count');
+            const previousCount = Math.min(Number(countSelect.value) || 1, maxCount);
+            countSelect.innerHTML = Array.from({length: maxCount}, (_, index) => {
+                const count = index + 1;
+                return `<option value="${count}">${count} ${count === 1 ? 'изображение' : 'изображения'}</option>`;
+            }).join('');
+            countSelect.value = String(previousCount);
             if (_referenceFiles.length > _imageModelRefCap) {
                 showToast(
                     `${model?.label || selected}: не более ${_imageModelRefCap} референсов. Удалите лишние файлы.`,
@@ -1823,10 +1846,13 @@
                 const payload = await response.json();
                 if (!response.ok || !payload.success) throw new Error('model catalog unavailable');
                 const data = payload.data || {};
-                const models = data.imageModels || data.image_models || [];
+                const models = (data.imageModels || data.image_models || []).filter(
+                    model => model.automation_supported ?? model.automationSupported
+                );
                 const aspects = data.imageAspects || data.image_aspects || [];
                 if (!models.length || !aspects.length) throw new Error('empty model catalog');
                 _imageModelCatalog = models;
+                _imageAspectCatalog = aspects;
                 const modelSelect = document.getElementById('image-generation-model');
                 const previousModel = modelSelect.value;
                 modelSelect.innerHTML = models.map(model => {
@@ -1838,18 +1864,21 @@
                     || models.find(model => model.default)
                     || models[0];
                 modelSelect.value = preferred.id;
-                const aspectSelect = document.getElementById('image-generation-aspect');
-                const previousAspect = aspectSelect.value;
-                aspectSelect.innerHTML = aspects.map(aspect =>
-                    `<option value="${esc(aspect)}">${esc(_aspectLabels[aspect] || aspect)}</option>`
-                ).join('');
-                aspectSelect.value = aspects.includes(previousAspect) ? previousAspect : aspects[0];
                 updateSelectedModelLimits();
             } catch (error) {
                 console.warn('Using built-in image model fallback', error);
                 _imageModelCatalog = Array.from(
                     document.getElementById('image-generation-model').options
-                ).map(option => ({id: option.value, label: option.textContent, ref_cap: 10}));
+                ).map(option => {
+                    const constrained = option.value !== 'nano2';
+                    return {
+                        id: option.value,
+                        label: option.textContent,
+                        automation_ref_cap: constrained ? 1 : 4,
+                        automation_max_count: constrained ? 1 : 4,
+                        automation_aspects: constrained ? ['9:16'] : _imageAspectCatalog
+                    };
+                });
                 updateSelectedModelLimits();
             }
         }
@@ -1942,6 +1971,7 @@
             }
             document.getElementById('reference-files').value = '';
             _referenceSlide = 0;
+            updateSelectedModelLimits();
             renderReferences();
         }
 
@@ -1977,6 +2007,7 @@
         function removeReference(index) {
             const [removed] = _referenceFiles.splice(index, 1);
             if (removed) URL.revokeObjectURL(removed.url);
+            updateSelectedModelLimits();
             renderReferences();
         }
 

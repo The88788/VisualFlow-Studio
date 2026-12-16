@@ -8,14 +8,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseRegressionTests(unittest.TestCase):
-    def test_gflow_0118_uses_minimal_container_patch(self) -> None:
+    def test_gflow_0119_uses_minimal_container_patch(self) -> None:
         patch_source = (ROOT / "scripts" / "patch_gflow_container.py").read_text(
             encoding="utf-8"
         )
         requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
-        self.assertIn('EXPECTED_VERSION = "0.118.0"', patch_source)
-        self.assertIn("gflow-cli==0.118.0", requirements)
-        self.assertIn("playwright==1.65.2", requirements)
+        self.assertIn('EXPECTED_VERSION = "0.119.0"', patch_source)
+        self.assertIn("gflow-cli==0.119.0", requirements)
+        self.assertIn("playwright==1.66.0", requirements)
         self.assertIn('"--no-sandbox"', patch_source)
         self.assertIn('"image timeout grid recovery"', patch_source)
         self.assertIn("images = await _recover_images(page, request, baseline)", patch_source)
@@ -32,6 +32,9 @@ class ReleaseRegressionTests(unittest.TestCase):
         dashboard = (ROOT / "src" / "static" / "dashboard.html").read_text(
             encoding="utf-8"
         )
+        provider = (
+            ROOT / "src" / "services" / "providers" / "gflow_image_provider.py"
+        ).read_text(encoding="utf-8")
         self.assertIn('"models",', catalog)
         self.assertIn('"list",', catalog)
         self.assertIn('"--json",', catalog)
@@ -43,6 +46,9 @@ class ReleaseRegressionTests(unittest.TestCase):
         self.assertIn("async function loadModelCatalog()", dashboard)
         self.assertIn("data.imageModels", dashboard)
         self.assertIn("_imageModelRefCap", dashboard)
+        self.assertIn("automation_aspects", catalog)
+        self.assertIn('"--transport",', provider)
+        self.assertIn('"direct_http",', provider)
 
     def test_generation_form_shows_immediate_submission_progress(self) -> None:
         dashboard = (ROOT / "src" / "static" / "dashboard.html").read_text(
