@@ -1,5 +1,6 @@
 """Regression checks for the patched Flow transport and dashboard feedback."""
 
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -8,6 +9,36 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseRegressionTests(unittest.TestCase):
+    def test_ip_filter_error_explains_protected_content_rejection(self) -> None:
+        dashboard = (ROOT / "src" / "static" / "dashboard.html").read_text(
+            encoding="utf-8"
+        )
+        function_start = dashboard.index("function friendlyError")
+        function_end = dashboard.index("function renderError", function_start)
+        function_source = dashboard[function_start:function_end]
+        result = subprocess.run(
+            [
+                "node",
+                "-e",
+                function_source
+                + "\nprocess.stdout.write(friendlyError("
+                + "'GENERATION_FAILED', "
+                + '"rpc error: (\'PUBLIC_ERROR_IMAGE_OUTPUT_IP_FILTER\',) '
+                + 'on an image submit; not resent"));',
+            ],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            result.stdout,
+            "Google отклонил запрос из-за возможного использования защищённого "
+            "персонажа, бренда или франшизы. Уберите известное название и опишите "
+            "оригинальный образ своими словами.",
+        )
+
     def test_gflow_0119_uses_minimal_container_patch(self) -> None:
         patch_source = (ROOT / "scripts" / "patch_gflow_container.py").read_text(
             encoding="utf-8"

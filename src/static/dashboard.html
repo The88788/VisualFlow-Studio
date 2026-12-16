@@ -3003,6 +3003,9 @@
             if (/profile appears to be in use|SingletonLock|profile[- ]locked/i.test(text)) {
                 return 'Браузерный профиль временно заблокирован. Повторите запрос; списание лимита не произошло.';
             }
+            if (/PUBLIC_ERROR_IMAGE_OUTPUT_IP_FILTER|IMAGE_OUTPUT_IP_FILTER/i.test(text)) {
+                return 'Google отклонил запрос из-за возможного использования защищённого персонажа, бренда или франшизы. Уберите известное название и опишите оригинальный образ своими словами.';
+            }
             if (code === 'RATE_LIMITED' || /quota|rate.?limit|insufficient.*credit/i.test(text)) {
                 return 'Достигнут лимит Google Flow. Попробуйте позже или после обновления кредитов.';
             }
